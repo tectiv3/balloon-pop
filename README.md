@@ -10,7 +10,8 @@ Play: https://tectiv3.github.io/balloon-pop/
 - iOS/Android: Share → Add to Home Screen.
 
 ## Features
-- 60-second round, infinite mode, Animals mode (recorded animal calls) and Talking animals mode (spoken names, alternating English / Russian); separate best scores
+- 60-second round, infinite mode, Animals mode (recorded animal calls) and Talking animals mode (spoken names); separate best scores
+- Menu language switcher for spoken names: EN, RU, or Both (Both alternates English / Russian on every tap)
 - Special gold balloons (a unicorn in Animals mode) with confetti bursts and a bell jingle
 - On-screen Pause / End buttons (touch-friendly, works on iPad), Pause with Space / Escape, or automatic pause when switching away
 - Pause-panel controls: balloon speed (0.5×–2×), balloon amount (0.25×–3×), minimum balloon size (8–90 px), and Multi-touch: Block (one finger at a time) or Allow

@@ -183,6 +183,14 @@
         </div>
       </div>
     </div>
+    <div class="control" id="langRow" style="display:none">
+      <div class="control-head"><span>Names language</span><b id="langVal">Both</b></div>
+      <div class="seg" id="langSeg">
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="ru">RU</button>
+        <button type="button" data-lang="both" class="on">Both</button>
+      </div>
+    </div>
     <div class="btns">
       <button id="cardBtn">60-second round</button>
       <button id="cardBtn2" class="ghost">Infinite mode</button>
@@ -218,6 +226,9 @@
   const sizeVal = document.getElementById('sizeVal');
   const multiSeg = document.getElementById('multiSeg');
   const multiVal = document.getElementById('multiVal');
+  const langRow = document.getElementById('langRow');
+  const langSeg = document.getElementById('langSeg');
+  const langVal = document.getElementById('langVal');
   const scoreEl = document.getElementById('score');
   const timeEl = document.getElementById('time');
   const barEl = document.getElementById('bar');
@@ -241,7 +252,8 @@
   let amount = 1; // spawn rate + on-screen balloon cap multiplier
   let minSize = 30; // base (pre-scale) pixel lower bound for balloon radius
   let allowMulti = false; // when false, extra fingers during a held touch are ignored
-  let talkLang = 'en'; // alternate english/russian animal names in talking mode
+  let talkLang = 'en'; // used to alternate english/russian animal names in talking mode
+  let langPref = 'both'; // 'en' | 'ru' | 'both' — which language talking animals speak in
   let primaryAction = null, secondaryAction = null, tertiaryAction = null, quaternaryAction = null;
 
   const bests = { timed: 0, infinite: 0, animals: 0, talking: 0 };
@@ -656,8 +668,11 @@
     if (b.special) playDing();
     else if (b.animal) {
       if (mode === 'talking') {
-        const lang = talkLang;
-        talkLang = talkLang === 'en' ? 'ru' : 'en';
+        let lang = langPref;
+        if (lang === 'both') {
+          lang = talkLang;
+          talkLang = talkLang === 'en' ? 'ru' : 'en';
+        }
         playName(b.animal, lang);
         popLabel = ANIMAL_WORDS[b.animal][lang === 'en' ? 0 : 1];
       } else {
@@ -730,6 +745,13 @@
     allowMulti = btn.dataset.multi === 'allow';
     multiVal.textContent = allowMulti ? 'Allowed' : 'Blocked';
     for (const b of multiSeg.querySelectorAll('button')) b.classList.toggle('on', b === btn);
+  });
+  langSeg.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-lang]');
+    if (!btn) return;
+    langPref = btn.dataset.lang;
+    langVal.textContent = { en: 'English', ru: 'Русский', both: 'Both' }[langPref];
+    for (const b of langSeg.querySelectorAll('button')) b.classList.toggle('on', b === btn);
   });
   endBtn.addEventListener('click', () => {
     ensureAudio();
@@ -820,6 +842,7 @@
     quaternaryAction = () => startGame('talking');
     cardBest.textContent = bestLine();
     creditEl.style.display = '';
+    langRow.style.display = '';
     overlay.classList.add('show');
   }
 
@@ -842,6 +865,7 @@
     overlay.classList.remove('show');
     controlsEl.classList.remove('on');
     creditEl.style.display = 'none';
+    langRow.style.display = 'none';
     updateHud();
   }
 
@@ -859,6 +883,7 @@
     secondaryAction = showMenu;
     cardBest.textContent = `Score: ${score}`;
     creditEl.style.display = 'none';
+    langRow.style.display = 'none';
     controlsEl.classList.add('on');
     overlay.classList.add('show');
   }
@@ -898,6 +923,7 @@
     cardBtn2.textContent = 'Change mode';
     cardBtn3.style.display = 'none';
     cardBtn4.style.display = 'none';
+    langRow.style.display = 'none';
     secondaryAction = showMenu;
     cardBest.textContent = isBest ? 'New best score!' : (bests[mode] > 0 ? `Best (${mode}): ${bests[mode]}` : '');
     creditEl.style.display = 'none';
