@@ -20,6 +20,6 @@ Animal call recordings from [freesound.org](https://freesound.org), trimmed and 
 | sounds/calls/elephant.mp3 | elephant | [Freesound - elephant_trumpeting by okaywhatever444](https://freesound.org/people/okaywhatever444/sounds/885934/) | okaywhatever444 | CC0 1.0 (public domain) |
 | sounds/calls/goat.mp3 | goat | [Freesound - Nigerian Dwarf Buck Goat by satoristudios3](https://freesound.org/people/satoristudios3/sounds/677220/) | satoristudios3 | CC0 1.0 (public domain) |
 
-Spoken animal names in `sounds/names/` were generated locally with macOS `say` (English: Samantha, Russian: Milena).
+Spoken animal names in `sounds/names/`: English (`*-en.mp3`) synthesized with Underdog Woof ("Voice by Underdog Woof", https://underdog.ai/woof, Underdog Non-Commercial License 1.0); Russian (`*-ru.mp3`) generated locally with macOS `say` (Milena).
 
 CC BY 4.0 requires attribution: cow (dobroide), dog (crazymonke9), horse (InspectorJ). All others are CC0.

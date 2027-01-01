@@ -15,6 +15,6 @@ Play: https://tectiv3.github.io/balloon-pop/
 - On-screen Pause / End buttons (touch-friendly, works on iPad), Pause with Space / Escape, or automatic pause when switching away
 - Pause-panel controls: balloon speed (0.5×–2×), balloon amount (0.25×–3×), minimum balloon size (8–90 px), and Multi-touch: Block (one finger at a time) or Allow
 - 10 synthesized pop sounds played in rotation, plus a bell jingle on special balloons/unicorns
-- 15 animals (cow, dog, cat, duck, pig, sheep, frog, horse, rooster, hen, owl, bird, lion, elephant, goat) with recorded calls from freesound (CC0 / CC BY 4.0 — see sounds/CREDITS.md) and spoken EN/RU names generated with macOS `say`
+- 15 animals (cow, dog, cat, duck, pig, sheep, frog, horse, rooster, hen, owl, bird, lion, elephant, goat) with recorded calls from freesound (CC0 / CC BY 4.0 — see sounds/CREDITS.md) and spoken names — English voiced by Underdog Woof (underdog.ai, non-commercial license), Russian by macOS `say`
 - Single-pointer input: extra fingers during a gesture are ignored
 - Offline-capable via service worker (network-first page, cache-first assets)
