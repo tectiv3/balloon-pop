@@ -10,9 +10,11 @@ Play: https://tectiv3.github.io/balloon-pop/
 - iOS/Android: Share → Add to Home Screen.
 
 ## Features
-- 60-second round, infinite mode, and Animals mode (flying animals that sound off when tapped; separate best scores)
+- 60-second round, infinite mode, Animals mode (recorded animal calls) and Talking animals mode (spoken names, alternating English / Russian); separate best scores
 - Special gold balloons (a unicorn in Animals mode) with confetti bursts and a bell jingle
-- On-screen Pause / End buttons (touch-friendly, works on iPad), Pause with Space / Escape, or automatic pause when switching away; live sliders while paused for balloon speed (0.5×–2×), balloon amount (0.25×–3×) and minimum balloon size (8–90 px)
-- 10 synthesized pop sounds played in rotation, plus a bell jingle on special balloons (kept-warm audio graph, no samples)
+- On-screen Pause / End buttons (touch-friendly, works on iPad), Pause with Space / Escape, or automatic pause when switching away
+- Pause-panel controls: balloon speed (0.5×–2×), balloon amount (0.25×–3×), minimum balloon size (8–90 px), and Multi-touch: Block (one finger at a time) or Allow
+- 10 synthesized pop sounds played in rotation, plus a bell jingle on special balloons/unicorns
+- 15 animals (cow, dog, cat, duck, pig, sheep, frog, horse, rooster, hen, owl, bird, lion, elephant, goat) with recorded calls from freesound (CC0 / CC BY 4.0 — see sounds/CREDITS.md) and spoken EN/RU names generated with macOS `say`
 - Single-pointer input: extra fingers during a gesture are ignored
 - Offline-capable via service worker (network-first page, cache-first assets)
