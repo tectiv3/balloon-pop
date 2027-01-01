@@ -82,32 +82,34 @@
   .btns { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
   .best { margin: 16px 0 0; font-size: 12px; color: #6a879e; letter-spacing: .02em; }
 
-  .speed { display: none; margin: -2px 0 18px; text-align: left; }
-  .speed.on { display: block; }
-  .speed-head {
+  .controls { display: none; margin: -2px 0 18px; }
+  .controls.on { display: block; }
+  .control { text-align: left; }
+  .control + .control { margin-top: 14px; }
+  .control-head {
     display: flex; justify-content: space-between; align-items: baseline;
     margin-bottom: 9px;
     font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #40607c;
   }
-  .speed-head b { font-size: 15px; letter-spacing: 0; text-transform: none; color: #123a5a; font-variant-numeric: tabular-nums; }
-  #speed {
+  .control-head b { font-size: 15px; letter-spacing: 0; text-transform: none; color: #123a5a; font-variant-numeric: tabular-nums; }
+  .control input[type=range] {
     -webkit-appearance: none; appearance: none;
     width: 100%; height: 6px; margin: 0; border-radius: 999px;
     background: linear-gradient(90deg, #48baff var(--p, 33.33%), rgba(20, 60, 100, .14) var(--p, 33.33%));
     outline: none; cursor: pointer;
   }
-  #speed::-webkit-slider-thumb {
+  .control input[type=range]::-webkit-slider-thumb {
     -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
     background: #fff; cursor: grab;
     box-shadow: 0 2px 8px rgba(20, 70, 120, .35), 0 0 0 1px rgba(43, 125, 255, .3);
   }
-  #speed::-webkit-slider-thumb:active { cursor: grabbing; }
-  #speed::-moz-range-thumb {
+  .control input[type=range]::-webkit-slider-thumb:active { cursor: grabbing; }
+  .control input[type=range]::-moz-range-thumb {
     width: 18px; height: 18px; border: 0; border-radius: 50%;
     background: #fff; cursor: grab;
     box-shadow: 0 2px 8px rgba(20, 70, 120, .35), 0 0 0 1px rgba(43, 125, 255, .3);
   }
-  #speed::-moz-range-track { background: transparent; }
+  .control input[type=range]::-moz-range-track { background: transparent; }
 
   body.mode-infinite .bar, body.mode-infinite #timeStat { display: none; }
   .end-btn {
@@ -141,9 +143,19 @@
   <div class="card">
     <h1 id="cardTitle">Balloon Pop</h1>
     <p id="cardText">Pop as many balloons as you can.</p>
-    <div class="speed" id="speedRow">
-      <div class="speed-head"><span>Balloon speed</span><b id="speedVal">1.0×</b></div>
-      <input id="speed" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Balloon speed">
+    <div class="controls" id="controls">
+      <div class="control">
+        <div class="control-head"><span>Balloon speed</span><b id="speedVal">1.0×</b></div>
+        <input id="speed" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Balloon speed">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Balloon amount</span><b id="amountVal">1.0×</b></div>
+        <input id="amount" type="range" min="0.25" max="3" step="0.05" value="1" aria-label="Balloon amount">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Min balloon size</span><b id="sizeVal">30 px</b></div>
+        <input id="size" type="range" min="8" max="90" step="1" value="30" aria-label="Minimum balloon size">
+      </div>
     </div>
     <div class="btns">
       <button id="cardBtn">60-second round</button>
@@ -165,9 +177,13 @@
   const cardBtn = document.getElementById('cardBtn');
   const cardBtn2 = document.getElementById('cardBtn2');
   const cardBest = document.getElementById('cardBest');
-  const speedRow = document.getElementById('speedRow');
+  const controlsEl = document.getElementById('controls');
   const speedInput = document.getElementById('speed');
   const speedVal = document.getElementById('speedVal');
+  const amountInput = document.getElementById('amount');
+  const amountVal = document.getElementById('amountVal');
+  const sizeInput = document.getElementById('size');
+  const sizeVal = document.getElementById('sizeVal');
   const scoreEl = document.getElementById('score');
   const timeEl = document.getElementById('time');
   const barEl = document.getElementById('bar');
@@ -186,7 +202,9 @@
   let score = 0, elapsed = 0, timeLeft = DURATION;
   let spawnTimer = 0.3;
   let cloudSprite = null;
-  let speed = 1; // balloon motion + spawn rate multiplier, adjustable while paused
+  let speed = 1; // balloon motion + spawn rate multiplier
+  let amount = 1; // spawn rate + on-screen balloon cap multiplier
+  let minSize = 30; // base (pre-scale) pixel lower bound for balloon radius
   let primaryAction = null, secondaryAction = null;
 
   const bests = { timed: 0, infinite: 0 };
@@ -216,6 +234,7 @@
   /* ---------- audio (generated, no assets) ---------- */
   let audioCtx = null;
   let noiseBufs = [];
+  let nextPopSound = 0;
 
   function ensureAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -234,7 +253,7 @@
       keep.connect(keepGain).connect(audioCtx.destination);
       keep.start();
 
-      const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.08));
+      const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.16));
       for (let n = 0; n < 4; n++) {
         const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
         const data = buf.getChannelData(0);
@@ -248,34 +267,87 @@
     if (audioCtx.state === 'suspended') audioCtx.resume();
   }
 
+  function noiseBurst(t, dur, peak, filterType, freq, q) {
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBufs[Math.floor(Math.random() * noiseBufs.length)];
+    const f = audioCtx.createBiquadFilter();
+    f.type = filterType;
+    f.frequency.setValueAtTime(freq, t);
+    f.Q.value = q;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(peak, t);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    src.connect(f).connect(g).connect(audioCtx.destination);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+
+  function tone(t, type, f0, f1, dur, peak, delay = 0) {
+    const t0 = t + delay;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  // Ten little pops, played in rotation so a popping spree never sounds repetitive.
+  const POP_SOUNDS = [
+    // crisp classic pop
+    (t) => { noiseBurst(t, 0.08, 0.3, 'bandpass', rand(800, 1400), 0.8); tone(t, 'sine', rand(180, 260), 70, 0.11, 0.22); },
+    // sharp snap
+    (t) => { noiseBurst(t, 0.05, 0.26, 'bandpass', rand(1900, 2800), 1.1); tone(t, 'sine', rand(320, 420), 130, 0.07, 0.18); },
+    // soft low thud
+    (t) => { noiseBurst(t, 0.1, 0.3, 'lowpass', rand(380, 560), 0.7); tone(t, 'sine', rand(110, 150), 55, 0.15, 0.26); },
+    // bubble pop (rising chirp)
+    (t) => { tone(t, 'sine', 520, 1500, 0.09, 0.24); noiseBurst(t, 0.04, 0.12, 'bandpass', 1200, 0.7); },
+    // springy boing
+    (t) => { tone(t, 'sine', 300, 620, 0.07, 0.2); tone(t, 'sine', 620, 240, 0.1, 0.18, 0.06); },
+    // happy squeak
+    (t) => { tone(t, 'triangle', 760, 1400, 0.07, 0.18); },
+    // wooden clack
+    (t) => { noiseBurst(t, 0.035, 0.3, 'bandpass', 420, 7); tone(t, 'sine', 430, 210, 0.08, 0.2); },
+    // water plop
+    (t) => { tone(t, 'sine', 880, 190, 0.11, 0.26); },
+    // two-note bird chirp
+    (t) => { tone(t, 'sine', 1180, 880, 0.055, 0.17); tone(t, 'sine', 980, 700, 0.055, 0.15, 0.06); noiseBurst(t, 0.06, 0.12, 'highpass', 2000, 0.5); },
+    // bigger, rounder pop
+    (t) => { noiseBurst(t, 0.13, 0.28, 'bandpass', rand(520, 760), 0.9); tone(t, 'sine', rand(140, 200), 62, 0.16, 0.22); }
+  ];
+
   function playPop() {
     if (!audioCtx || audioCtx.state !== 'running' || !noiseBufs.length) return;
     const t = audioCtx.currentTime;
+    POP_SOUNDS[nextPopSound % POP_SOUNDS.length](t);
+    nextPopSound++;
+  }
 
-    const src = audioCtx.createBufferSource();
-    src.buffer = noiseBufs[Math.floor(Math.random() * noiseBufs.length)];
-
-    const bp = audioCtx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = rand(800, 1400);
-    bp.Q.value = 0.8;
-
-    const ng = audioCtx.createGain();
-    ng.gain.setValueAtTime(0.3, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-    src.connect(bp).connect(ng).connect(audioCtx.destination);
-    src.start(t);
-
-    const osc = audioCtx.createOscillator();
-    const og = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(rand(180, 260), t);
-    osc.frequency.exponentialRampToValueAtTime(70, t + 0.11);
-    og.gain.setValueAtTime(0.22, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    osc.connect(og).connect(audioCtx.destination);
-    osc.start(t);
-    osc.stop(t + 0.13);
+  // Bright rising triad with an inharmonic overtone for a bell-like ding.
+  function playDing() {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const t = audioCtx.currentTime;
+    const notes = [1046.5, 1318.51, 1567.98];
+    notes.forEach((f, i) => {
+      const t0 = t + i * 0.07;
+      for (const [mult, peak, dur] of [[1, 0.15, 0.5], [2.76, 0.045, 0.28]]) {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f * mult;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g).connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      }
+    });
   }
 
   /* ---------- clouds ---------- */
@@ -329,7 +401,9 @@
   /* ---------- entities ---------- */
   function spawnBalloon() {
     const s = scale();
-    const r = rand(30, 46) * s;
+    const minR = minSize;
+    const maxR = Math.max(46, minSize + 16);
+    const r = rand(minR, maxR) * s;
     const margin = r + 18;
     const baseX = rand(margin, Math.max(margin + 1, W - margin));
     balloons.push({
@@ -393,15 +467,15 @@
     if (b.special) {
       rings.push({ x: b.x, y: b.y, r: b.r * 1.15, life: 0.42, maxLife: 0.42, hue: 45 });
       spawnConfetti(b.x, b.y, b.r);
+      playDing();
     }
     if (state === 'playing') {
       score++;
       popups.push({ x: b.x, y: b.y - b.r * 0.4, life: 0.7, maxLife: 0.7, text: '+1' });
       updateHud();
-      playPop();
-    } else {
-      playPop();
     }
+    // Special balloons only jingle; the regular pop would muddy the chime.
+    if (!b.special) playPop();
   }
 
   function hitTest(px, py) {
@@ -417,8 +491,13 @@
   }
 
   /* ---------- input ---------- */
+  // Only the first finger/mouse button that lands is accepted; extra fingers during the same
+  // gesture are ignored so a small child mashing the screen can't pop several balloons at once.
+  const activePointers = new Set();
   canvas.addEventListener('pointerdown', (e) => {
     ensureAudio();
+    if (activePointers.size > 0) return;
+    activePointers.add(e.pointerId);
     if (state === 'over') return;
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
@@ -430,6 +509,11 @@
       popBalloon(b);
     }
   }, { passive: true });
+
+  const releasePointer = (e) => { activePointers.delete(e.pointerId); };
+  window.addEventListener('pointerup', releasePointer, true);
+  window.addEventListener('pointercancel', releasePointer, true);
+  window.addEventListener('lostpointercapture', releasePointer, true);
 
   cardBtn.addEventListener('click', () => {
     ensureAudio();
@@ -444,13 +528,33 @@
     if (state === 'playing') endGame();
   });
 
+  function fillSlider(el, v, min, max) {
+    el.style.setProperty('--p', (((v - min) / (max - min)) * 100).toFixed(2) + '%');
+  }
+  function fmtMult(v) {
+    return (v % 1 === 0 ? v.toFixed(1) : String(Math.round(v * 100) / 100)) + '×';
+  }
   function setSpeed(v) {
     speed = clamp(Math.round(v * 100) / 100, 0.5, 2);
-    speedVal.textContent = (speed % 1 === 0 ? speed.toFixed(1) : String(speed)) + '×';
-    speedInput.style.setProperty('--p', (((speed - 0.5) / 1.5) * 100).toFixed(2) + '%');
+    speedVal.textContent = fmtMult(speed);
+    fillSlider(speedInput, speed, 0.5, 2);
+  }
+  function setAmount(v) {
+    amount = clamp(Math.round(v * 100) / 100, 0.25, 3);
+    amountVal.textContent = fmtMult(amount);
+    fillSlider(amountInput, amount, 0.25, 3);
+  }
+  function setMinSize(v) {
+    minSize = clamp(Math.round(v), 8, 90);
+    sizeVal.textContent = minSize + ' px';
+    fillSlider(sizeInput, minSize, 8, 90);
   }
   speedInput.addEventListener('input', () => setSpeed(Number(speedInput.value)));
+  amountInput.addEventListener('input', () => setAmount(Number(amountInput.value)));
+  sizeInput.addEventListener('input', () => setMinSize(Number(sizeInput.value)));
   setSpeed(1);
+  setAmount(1);
+  setMinSize(30);
 
   window.addEventListener('keydown', (e) => {
     if (e.key === ' ' || e.key === 'Enter') {
@@ -471,7 +575,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pauseGame();
   });
-  window.addEventListener('blur', () => pauseGame());
+  window.addEventListener('blur', () => { activePointers.clear(); pauseGame(); });
 
   /* ---------- game flow ---------- */
   function bestLine() {
@@ -484,7 +588,7 @@
   function showMenu() {
     state = 'ready';
     paused = false;
-    speedRow.classList.remove('on');
+    controlsEl.classList.remove('on');
     document.body.classList.remove('mode-infinite', 'playing');
     cardTitle.textContent = 'Balloon Pop';
     cardText.textContent = 'Pop as many balloons as you can.';
@@ -512,7 +616,7 @@
     confetti = [];
     spawnTimer = 0.25;
     overlay.classList.remove('show');
-    speedRow.classList.remove('on');
+    controlsEl.classList.remove('on');
     updateHud();
   }
 
@@ -527,14 +631,14 @@
     primaryAction = resumeGame;
     secondaryAction = showMenu;
     cardBest.textContent = `Score: ${score}`;
-    speedRow.classList.add('on');
+    controlsEl.classList.add('on');
     overlay.classList.add('show');
   }
 
   function resumeGame() {
     if (state !== 'playing' || !paused) return;
     paused = false;
-    speedRow.classList.remove('on');
+    controlsEl.classList.remove('on');
     document.body.classList.add('playing');
     overlay.classList.remove('show');
   }
@@ -547,7 +651,7 @@
     if (state !== 'playing') return;
     state = 'over';
     paused = false;
-    speedRow.classList.remove('on');
+    controlsEl.classList.remove('on');
     document.body.classList.remove('playing');
     const isBest = score > bests[mode];
     if (isBest) {
@@ -788,12 +892,13 @@
         if (timeLeft <= 0) endGame();
       }
 
+      const maxOnScreen = Math.max(1, Math.round(30 * amount));
       spawnTimer -= dt;
-      if (spawnTimer <= 0 && balloons.length < 30) {
+      if (spawnTimer <= 0 && balloons.length < maxOnScreen) {
         spawnBalloon();
         const floor = mode === 'infinite' ? 0.28 : 0.34;
         const interval = Math.max(floor, 0.78 - elapsed * 0.0065);
-        spawnTimer = interval * rand(0.75, 1.25) / speed;
+        spawnTimer = interval * rand(0.75, 1.25) / (speed * amount);
       }
     } else if (state === 'ready') {
       spawnTimer -= dt;

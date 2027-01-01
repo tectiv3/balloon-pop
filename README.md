@@ -12,6 +12,7 @@ Play: https://tectiv3.github.io/balloon-pop/
 ## Features
 - 60-second round and infinite mode (separate best scores)
 - Special gold balloons with confetti bursts
-- Pause with Space / Escape or when switching away; live balloon-speed slider (0.5×–2×) while paused
-- Synthesized pop sound (kept-warm audio graph, no samples)
+- Pause with Space / Escape or when switching away; live sliders while paused for balloon speed (0.5×–2×), balloon amount (0.25×–3×) and minimum balloon size (8–90 px)
+- 10 synthesized pop sounds played in rotation, plus a bell jingle on special balloons (kept-warm audio graph, no samples)
+- Single-pointer input: extra fingers during a gesture are ignored
 - Offline-capable via service worker (network-first page, cache-first assets)
