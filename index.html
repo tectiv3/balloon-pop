@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Balloon Pop</title>
+<meta name="theme-color" content="#8ed1ff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Balloon Pop">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -207,25 +215,45 @@
 
   /* ---------- audio (generated, no assets) ---------- */
   let audioCtx = null;
+  let noiseBufs = [];
+
   function ensureAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    if (!audioCtx) audioCtx = new AC();
+    if (!audioCtx) {
+      try { audioCtx = new AC({ latencyHint: 'interactive' }); }
+      catch (_) { audioCtx = new AC(); }
+
+      // Browsers stop rendering audio (and release the output device) once the graph goes
+      // silent; the next sound then waits ~200ms for the device to wake. A permanently
+      // running inaudible source keeps the output stream open between pops.
+      const keep = audioCtx.createOscillator();
+      const keepGain = audioCtx.createGain();
+      keep.frequency.value = 20;
+      keepGain.gain.value = 0.00002;
+      keep.connect(keepGain).connect(audioCtx.destination);
+      keep.start();
+
+      const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.08));
+      for (let n = 0; n < 4; n++) {
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const k = 1 - i / len;
+          data[i] = (Math.random() * 2 - 1) * k * k;
+        }
+        noiseBufs.push(buf);
+      }
+    }
     if (audioCtx.state === 'suspended') audioCtx.resume();
   }
+
   function playPop() {
-    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (!audioCtx || audioCtx.state !== 'running' || !noiseBufs.length) return;
     const t = audioCtx.currentTime;
 
-    const dur = 0.08;
-    const buf = audioCtx.createBuffer(1, Math.max(1, Math.floor(audioCtx.sampleRate * dur)), audioCtx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) {
-      const k = 1 - i / data.length;
-      data[i] = (Math.random() * 2 - 1) * k * k;
-    }
     const src = audioCtx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = noiseBufs[Math.floor(Math.random() * noiseBufs.length)];
 
     const bp = audioCtx.createBiquadFilter();
     bp.type = 'bandpass';
@@ -234,7 +262,7 @@
 
     const ng = audioCtx.createGain();
     ng.gain.setValueAtTime(0.3, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
     src.connect(bp).connect(ng).connect(audioCtx.destination);
     src.start(t);
 
@@ -819,6 +847,10 @@
 
     draw(dt);
     requestAnimationFrame(frame);
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
   }
 
   showMenu();
