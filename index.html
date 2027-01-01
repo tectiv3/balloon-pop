@@ -328,9 +328,35 @@
         }
         noiseBufs.push(buf);
       }
+      // iOS only unlocks audio when a node is started inside the gesture.
+      const unlock = audioCtx.createBufferSource();
+      unlock.buffer = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+      unlock.connect(audioCtx.destination);
+      unlock.start(0);
+
       decodeAnimalsAudio();
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    // Covers 'suspended' and Safari's 'interrupted' state (app switch / phone call); iOS keeps
+    // the context stuck there after coming back until resume() is called from a gesture again.
+    if (audioCtx.state !== 'running' && audioCtx.state !== 'closed') {
+      const p = audioCtx.resume();
+      if (p && p.catch) p.catch(() => {});
+    }
+  }
+
+  // Every sound plays through this: if the context fell out of 'running' (e.g. iOS interrupted
+  // it while the app was in the background) we kick resume() from the current gesture too.
+  function audioReady() {
+    ensureAudio();
+    if (!audioCtx) return false;
+    if (audioCtx.state !== 'running') {
+      if (audioCtx.state !== 'closed') {
+        const p = audioCtx.resume();
+        if (p && p.catch) p.catch(() => {});
+      }
+      return false;
+    }
+    return true;
   }
 
   function noiseBurst(t, dur, peak, filterType, freq, q) {
@@ -388,7 +414,7 @@
   ];
 
   function playPop() {
-    if (!audioCtx || audioCtx.state !== 'running' || !noiseBufs.length) return;
+    if (!noiseBufs.length || !audioReady()) return;
     const t = audioCtx.currentTime;
     POP_SOUNDS[nextPopSound % POP_SOUNDS.length](t);
     nextPopSound++;
@@ -396,7 +422,7 @@
 
   // Bright rising triad with an inharmonic overtone for a bell-like ding.
   function playDing() {
-    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (!audioReady()) return;
     const t = audioCtx.currentTime;
     const notes = [1046.5, 1318.51, 1567.98];
     notes.forEach((f, i) => {
@@ -444,7 +470,7 @@
   }
 
   function playAnimalSynth(kind) {
-    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (!audioReady()) return;
     const t = audioCtx.currentTime;
     switch (kind) {
       case 'cow': // mooo
@@ -491,14 +517,14 @@
 
   // Recorded calls (freesound, CC0 / CC BY) with the old synth voice only as a last-resort fallback.
   function playAnimal(kind) {
-    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (!audioReady()) return;
     const buf = callBufs[kind];
     if (buf) playBuffer(buf, 0.9, rand(0.95, 1.05));
     else playAnimalSynth(kind);
   }
 
   function playName(kind, lang) {
-    if (!audioCtx || audioCtx.state !== 'running') return;
+    if (!audioReady()) return;
     const buf = nameBufs[`${kind}-${lang}`];
     if (buf) playBuffer(buf, 1, 1);
   }
@@ -760,8 +786,10 @@
   // Anything that takes the page out of view or focus freezes the round.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pauseGame();
+    else ensureAudio();
   });
   window.addEventListener('blur', () => { activePointers.clear(); pauseGame(); });
+  window.addEventListener('focus', () => ensureAudio());
 
   /* ---------- game flow ---------- */
   function bestLine() {
@@ -838,6 +866,7 @@
   function resumeGame() {
     if (state !== 'playing' || !paused) return;
     paused = false;
+    ensureAudio();
     controlsEl.classList.remove('on');
     document.body.classList.add('playing');
     overlay.classList.remove('show');
