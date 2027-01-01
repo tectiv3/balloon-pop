@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Balloon Pop</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: linear-gradient(180deg, #8ed1ff 0%, #bfe7ff 42%, #eaf6ff 100%);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #123a5a;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 20px;
+    pointer-events: none;
+  }
+  .stat { display: flex; flex-direction: column; gap: 4px; line-height: 1; min-width: 58px; }
+  .stat .label { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; opacity: .6; font-weight: 700; }
+  .stat .val { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat.right { align-items: flex-end; }
+  .bar { flex: 1; height: 8px; border-radius: 999px; background: rgba(20, 60, 100, .14); overflow: hidden; }
+  .bar > i {
+    display: block; height: 100%; width: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #4bc3ff, #2f7bff);
+    transform-origin: left center;
+  }
+  .bar.low > i { background: linear-gradient(90deg, #ff8a5b, #ff4d4d); }
+
+  #overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .25s ease;
+  }
+  #overlay.show { opacity: 1; pointer-events: auto; }
+  .card {
+    width: 100%; max-width: 340px;
+    background: rgba(255, 255, 255, .84);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    border-radius: 24px;
+    padding: 28px 30px 24px;
+    text-align: center;
+    box-shadow: 0 20px 55px rgba(20, 70, 120, .22), inset 0 0 0 1px rgba(255, 255, 255, .7);
+    transform: translateY(10px) scale(.97);
+    transition: transform .28s cubic-bezier(.2, .9, .3, 1);
+  }
+  #overlay.show .card { transform: none; }
+  .card h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -.02em; }
+  .card p { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: #40607c; }
+  button {
+    appearance: none; border: 0; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: 16px; color: #fff;
+    padding: 13px 32px; border-radius: 999px;
+    background: linear-gradient(180deg, #49baff, #2b7dff);
+    box-shadow: 0 10px 22px rgba(43, 125, 255, .35);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  button:hover { transform: translateY(-1px); box-shadow: 0 13px 26px rgba(43, 125, 255, .42); }
+  button:active { transform: translateY(1px) scale(.985); }
+  button.ghost {
+    background: rgba(255, 255, 255, .8);
+    color: #1f5f96;
+    box-shadow: inset 0 0 0 1px rgba(43, 125, 255, .35), 0 6px 16px rgba(43, 125, 255, .12);
+  }
+  button.ghost:hover { box-shadow: inset 0 0 0 1px rgba(43, 125, 255, .5), 0 9px 20px rgba(43, 125, 255, .2); }
+  .btns { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+  .best { margin: 16px 0 0; font-size: 12px; color: #6a879e; letter-spacing: .02em; }
+
+  .speed { display: none; margin: -2px 0 18px; text-align: left; }
+  .speed.on { display: block; }
+  .speed-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 9px;
+    font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #40607c;
+  }
+  .speed-head b { font-size: 15px; letter-spacing: 0; text-transform: none; color: #123a5a; font-variant-numeric: tabular-nums; }
+  #speed {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px; margin: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #48baff var(--p, 33.33%), rgba(20, 60, 100, .14) var(--p, 33.33%));
+    outline: none; cursor: pointer;
+  }
+  #speed::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; cursor: grab;
+    box-shadow: 0 2px 8px rgba(20, 70, 120, .35), 0 0 0 1px rgba(43, 125, 255, .3);
+  }
+  #speed::-webkit-slider-thumb:active { cursor: grabbing; }
+  #speed::-moz-range-thumb {
+    width: 18px; height: 18px; border: 0; border-radius: 50%;
+    background: #fff; cursor: grab;
+    box-shadow: 0 2px 8px rgba(20, 70, 120, .35), 0 0 0 1px rgba(43, 125, 255, .3);
+  }
+  #speed::-moz-range-track { background: transparent; }
+
+  body.mode-infinite .bar, body.mode-infinite #timeStat { display: none; }
+  .end-btn {
+    display: none; margin-left: auto;
+    padding: 9px 22px; font-size: 13px;
+    background: rgba(255, 255, 255, .78); color: #123a5a;
+    box-shadow: 0 4px 12px rgba(20, 70, 120, .15), inset 0 0 0 1px rgba(255, 255, 255, .8);
+    pointer-events: auto;
+  }
+  .end-btn:hover { box-shadow: 0 7px 16px rgba(20, 70, 120, .22), inset 0 0 0 1px rgba(255, 255, 255, .9); }
+  body.mode-infinite.playing .end-btn { display: inline-flex; align-items: center; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="stat">
+    <span class="label">Score</span>
+    <span class="val" id="score">0</span>
+  </div>
+  <div class="bar" id="bar"><i id="fill"></i></div>
+  <div class="stat right" id="timeStat">
+    <span class="label">Time</span>
+    <span class="val" id="time">60</span>
+  </div>
+  <button id="endBtn" class="end-btn">End</button>
+</div>
+
+<div id="overlay" class="show">
+  <div class="card">
+    <h1 id="cardTitle">Balloon Pop</h1>
+    <p id="cardText">Pop as many balloons as you can.</p>
+    <div class="speed" id="speedRow">
+      <div class="speed-head"><span>Balloon speed</span><b id="speedVal">1.0×</b></div>
+      <input id="speed" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Balloon speed">
+    </div>
+    <div class="btns">
+      <button id="cardBtn">60-second round</button>
+      <button id="cardBtn2" class="ghost">Infinite mode</button>
+    </div>
+    <p class="best" id="cardBest"></p>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const cardTitle = document.getElementById('cardTitle');
+  const cardText = document.getElementById('cardText');
+  const cardBtn = document.getElementById('cardBtn');
+  const cardBtn2 = document.getElementById('cardBtn2');
+  const cardBest = document.getElementById('cardBest');
+  const speedRow = document.getElementById('speedRow');
+  const speedInput = document.getElementById('speed');
+  const speedVal = document.getElementById('speedVal');
+  const scoreEl = document.getElementById('score');
+  const timeEl = document.getElementById('time');
+  const barEl = document.getElementById('bar');
+  const fillEl = document.getElementById('fill');
+  const endBtn = document.getElementById('endBtn');
+
+  const DURATION = 60;
+  const SPECIAL_CHANCE = 0.08;
+  const BEST_KEYS = { timed: 'balloonPopBest.timed', infinite: 'balloonPopBest.infinite' };
+
+  let W = 0, H = 0, DPR = 1;
+  let state = 'ready'; // ready | playing | over
+  let paused = false;
+  let mode = 'timed'; // timed | infinite
+  let balloons = [], particles = [], popups = [], rings = [], confetti = [];
+  let score = 0, elapsed = 0, timeLeft = DURATION;
+  let spawnTimer = 0.3;
+  let cloudSprite = null;
+  let speed = 1; // balloon motion + spawn rate multiplier, adjustable while paused
+  let primaryAction = null, secondaryAction = null;
+
+  const bests = { timed: 0, infinite: 0 };
+  try {
+    // earlier versions stored a single best under the old key -> treat it as the timed best
+    bests.timed = Number(localStorage.getItem(BEST_KEYS.timed) ?? localStorage.getItem('balloonPopBest')) || 0;
+    bests.infinite = Number(localStorage.getItem(BEST_KEYS.infinite)) || 0;
+  } catch (_) {}
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const scale = () => clamp(Math.min(W, H) / 800, 0.7, 1.25);
+
+  /* ---------- audio (generated, no assets) ---------- */
+  let audioCtx = null;
+  function ensureAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playPop() {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const t = audioCtx.currentTime;
+
+    const dur = 0.08;
+    const buf = audioCtx.createBuffer(1, Math.max(1, Math.floor(audioCtx.sampleRate * dur)), audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const k = 1 - i / data.length;
+      data[i] = (Math.random() * 2 - 1) * k * k;
+    }
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = rand(800, 1400);
+    bp.Q.value = 0.8;
+
+    const ng = audioCtx.createGain();
+    ng.gain.setValueAtTime(0.3, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(bp).connect(ng).connect(audioCtx.destination);
+    src.start(t);
+
+    const osc = audioCtx.createOscillator();
+    const og = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(rand(180, 260), t);
+    osc.frequency.exponentialRampToValueAtTime(70, t + 0.11);
+    og.gain.setValueAtTime(0.22, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    osc.connect(og).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.13);
+  }
+
+  /* ---------- clouds ---------- */
+  function makeCloudSprite() {
+    const cv = document.createElement('canvas');
+    cv.width = 360; cv.height = 140;
+    const g = cv.getContext('2d');
+    const puffs = [
+      [110, 86, 56], [170, 72, 66], [232, 88, 50], [70, 96, 40], [282, 98, 38]
+    ];
+    for (const [x, y, r] of puffs) {
+      const grad = g.createRadialGradient(x, y, r * 0.15, x, y, r);
+      grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+      grad.addColorStop(0.55, 'rgba(255,255,255,0.6)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    return cv;
+  }
+  cloudSprite = makeCloudSprite();
+
+  const clouds = [];
+  for (let i = 0; i < 7; i++) {
+    clouds.push({
+      x: Math.random(),
+      y: rand(0.04, 0.55),
+      s: rand(0.55, 1.35),
+      speed: rand(5, 16),
+      alpha: rand(0.45, 0.85)
+    });
+  }
+  function drawClouds(dt) {
+    for (const c of clouds) {
+      c.x += (c.speed * dt) / Math.max(W, 1);
+      if (c.x > 1.35) {
+        c.x = -0.35;
+        c.y = rand(0.04, 0.55);
+        c.s = rand(0.55, 1.35);
+        c.alpha = rand(0.45, 0.85);
+      }
+      const w = 360 * c.s, h = 140 * c.s;
+      ctx.globalAlpha = c.alpha;
+      ctx.drawImage(cloudSprite, c.x * W - w / 2, c.y * H - h / 2, w, h);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- entities ---------- */
+  function spawnBalloon() {
+    const s = scale();
+    const r = rand(30, 46) * s;
+    const margin = r + 18;
+    const baseX = rand(margin, Math.max(margin + 1, W - margin));
+    balloons.push({
+      baseX,
+      x: baseX,
+      y: H + r + 30,
+      r: r,
+      hue: [0, 28, 48, 150, 190, 214, 278, 328][Math.floor(Math.random() * 8)],
+      vy: rand(0.1, 0.16) * H,
+      t: Math.random() * 10,
+      phase: Math.random() * Math.PI * 2,
+      swayAmp: rand(8, 26) * s,
+      swayFreq: rand(0.6, 1.2),
+      special: Math.random() < SPECIAL_CHANCE
+    });
+  }
+
+  function spawnConfetti(x, y, r) {
+    if (confetti.length > 480) confetti.splice(0, confetti.length - 480);
+    const s = scale();
+    for (let i = 0; i < 76; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(120, 500) * s;
+      confetti.push({
+        x: x + Math.cos(a) * r * 0.3,
+        y: y + Math.sin(a) * r * 0.3,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - rand(60, 240) * s,
+        w: rand(7, 14) * s,
+        h: rand(4.5, 8) * s,
+        hue: Math.random() * 360,
+        light: rand(55, 72),
+        rot: Math.random() * Math.PI * 2,
+        vrot: rand(-14, 14),
+        phase: Math.random() * Math.PI * 2,
+        flutter: rand(3, 7),
+        life: rand(0.9, 1.7),
+        maxLife: 1.7
+      });
+    }
+  }
+
+  function popBalloon(b) {
+    const count = b.special ? 12 : 16;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(60, 320) * scale();
+      particles.push({
+        x: b.x + Math.cos(a) * b.r * 0.6,
+        y: b.y + Math.sin(a) * b.r * 0.6,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 40,
+        r: rand(2.2, 5.2) * scale(),
+        hue: b.special ? rand(38, 52) : b.hue,
+        light: b.special ? rand(70, 92) : rand(45, 78),
+        life: rand(0.4, 0.75),
+        maxLife: 0.75
+      });
+    }
+    rings.push({ x: b.x, y: b.y, r: b.r * 0.95, life: 0.28, maxLife: 0.28, hue: b.hue });
+    if (b.special) {
+      rings.push({ x: b.x, y: b.y, r: b.r * 1.15, life: 0.42, maxLife: 0.42, hue: 45 });
+      spawnConfetti(b.x, b.y, b.r);
+    }
+    if (state === 'playing') {
+      score++;
+      popups.push({ x: b.x, y: b.y - b.r * 0.4, life: 0.7, maxLife: 0.7, text: '+1' });
+      updateHud();
+      playPop();
+    } else {
+      playPop();
+    }
+  }
+
+  function hitTest(px, py) {
+    for (let i = balloons.length - 1; i >= 0; i--) {
+      const b = balloons[i];
+      const rx = b.r * 0.86 + 4;
+      const ry = b.r + 4;
+      const dx = (px - b.x) / rx;
+      const dy = (py - b.y) / ry;
+      if (dx * dx + dy * dy <= 1) return i;
+    }
+    return -1;
+  }
+
+  /* ---------- input ---------- */
+  canvas.addEventListener('pointerdown', (e) => {
+    ensureAudio();
+    if (state === 'over') return;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const idx = hitTest(px, py);
+    if (idx >= 0) {
+      const b = balloons[idx];
+      balloons.splice(idx, 1);
+      popBalloon(b);
+    }
+  }, { passive: true });
+
+  cardBtn.addEventListener('click', () => {
+    ensureAudio();
+    primaryAction();
+  });
+  cardBtn2.addEventListener('click', () => {
+    ensureAudio();
+    secondaryAction();
+  });
+  endBtn.addEventListener('click', () => {
+    ensureAudio();
+    if (state === 'playing') endGame();
+  });
+
+  function setSpeed(v) {
+    speed = clamp(Math.round(v * 100) / 100, 0.5, 2);
+    speedVal.textContent = (speed % 1 === 0 ? speed.toFixed(1) : String(speed)) + '×';
+    speedInput.style.setProperty('--p', (((speed - 0.5) / 1.5) * 100).toFixed(2) + '%');
+  }
+  speedInput.addEventListener('input', () => setSpeed(Number(speedInput.value)));
+  setSpeed(1);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (state === 'playing') {
+        if (e.key === ' ') togglePause();
+      } else {
+        ensureAudio();
+        primaryAction();
+      }
+    } else if (e.key === 'Escape' && state === 'playing' && !paused) {
+      pauseGame();
+    }
+    // Swallow every key so nothing triggers page-level browser actions; reserved combos (Cmd+W/T/Q) are not cancellable.
+    e.preventDefault();
+  }, true);
+
+  // Anything that takes the page out of view or focus freezes the round.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseGame();
+  });
+  window.addEventListener('blur', () => pauseGame());
+
+  /* ---------- game flow ---------- */
+  function bestLine() {
+    const parts = [];
+    if (bests.timed > 0) parts.push(`Timed: ${bests.timed}`);
+    if (bests.infinite > 0) parts.push(`Infinite: ${bests.infinite}`);
+    return parts.length ? `Best — ${parts.join(' · ')}` : '';
+  }
+
+  function showMenu() {
+    state = 'ready';
+    paused = false;
+    speedRow.classList.remove('on');
+    document.body.classList.remove('mode-infinite', 'playing');
+    cardTitle.textContent = 'Balloon Pop';
+    cardText.textContent = 'Pop as many balloons as you can.';
+    cardBtn.textContent = '60-second round';
+    cardBtn2.textContent = 'Infinite mode';
+    primaryAction = () => startGame('timed');
+    secondaryAction = () => startGame('infinite');
+    cardBest.textContent = bestLine();
+    overlay.classList.add('show');
+  }
+
+  function startGame(nextMode) {
+    mode = nextMode;
+    state = 'playing';
+    paused = false;
+    document.body.classList.toggle('mode-infinite', mode === 'infinite');
+    document.body.classList.add('playing');
+    score = 0;
+    elapsed = 0;
+    timeLeft = DURATION;
+    balloons = [];
+    particles = [];
+    popups = [];
+    rings = [];
+    confetti = [];
+    spawnTimer = 0.25;
+    overlay.classList.remove('show');
+    speedRow.classList.remove('on');
+    updateHud();
+  }
+
+  function pauseGame() {
+    if (state !== 'playing' || paused) return;
+    paused = true;
+    document.body.classList.remove('playing');
+    cardTitle.textContent = 'Paused';
+    cardText.textContent = 'Press Space or tap Resume to continue.';
+    cardBtn.textContent = 'Resume';
+    cardBtn2.textContent = 'Back to menu';
+    primaryAction = resumeGame;
+    secondaryAction = showMenu;
+    cardBest.textContent = `Score: ${score}`;
+    speedRow.classList.add('on');
+    overlay.classList.add('show');
+  }
+
+  function resumeGame() {
+    if (state !== 'playing' || !paused) return;
+    paused = false;
+    speedRow.classList.remove('on');
+    document.body.classList.add('playing');
+    overlay.classList.remove('show');
+  }
+
+  function togglePause() {
+    if (paused) resumeGame(); else pauseGame();
+  }
+
+  function endGame() {
+    if (state !== 'playing') return;
+    state = 'over';
+    paused = false;
+    speedRow.classList.remove('on');
+    document.body.classList.remove('playing');
+    const isBest = score > bests[mode];
+    if (isBest) {
+      bests[mode] = score;
+      try { localStorage.setItem(BEST_KEYS[mode], String(score)); } catch (_) {}
+    }
+    cardTitle.textContent = mode === 'timed' ? "Time's up!" : 'Run ended';
+    cardText.textContent = `You popped ${score} balloon${score === 1 ? '' : 's'}.`;
+    cardBtn.textContent = 'Play again';
+    primaryAction = () => startGame(mode);
+    cardBtn2.textContent = 'Change mode';
+    secondaryAction = showMenu;
+    cardBest.textContent = isBest
+      ? 'New best score!'
+      : (bests[mode] > 0 ? `Best (${mode === 'timed' ? 'timed' : 'infinite'}): ${bests[mode]}` : '');
+    setTimeout(() => {
+      if (state === 'over') overlay.classList.add('show');
+    }, 350);
+  }
+
+  let lastScoreText = '', lastTimeText = '', lastLow = null;
+  function updateHud() {
+    const st = String(score);
+    if (st !== lastScoreText) { lastScoreText = st; scoreEl.textContent = st; }
+    if (mode === 'timed') {
+      const tt = String(Math.ceil(timeLeft));
+      if (tt !== lastTimeText) { lastTimeText = tt; timeEl.textContent = tt; }
+      fillEl.style.transform = `scaleX(${clamp(timeLeft / DURATION, 0, 1)})`;
+      const low = timeLeft <= 10 && state === 'playing';
+      if (low !== lastLow) { lastLow = low; barEl.classList.toggle('low', low); }
+    } else if (lastLow !== false) {
+      lastLow = false;
+      barEl.classList.remove('low');
+    }
+  }
+
+  /* ---------- rendering ---------- */
+  function drawStar(cx, cy, rad) {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const rr = i % 2 === 0 ? rad : rad * 0.36;
+      const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function drawSpecialBalloon(b) {
+    const r = b.r, x = b.x, y = b.y;
+    const shimmer = (b.t * 90) % 360;
+    const auraHue = (shimmer * 0.6 + 40) % 360;
+
+    const aura = ctx.createRadialGradient(x, y, r * 0.55, x, y, r * 2.0);
+    aura.addColorStop(0, `hsla(${auraHue}, 100%, 74%, 0.42)`);
+    aura.addColorStop(1, `hsla(${auraHue}, 100%, 74%, 0)`);
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(x, y + r * 1.08);
+    const sw = Math.sin(b.t * 2.4 + b.phase) * r * 0.16;
+    ctx.quadraticCurveTo(x + sw, y + r * 1.5, x - sw * 0.5, y + r * 1.95);
+    ctx.strokeStyle = 'rgba(206, 154, 36, 0.85)';
+    ctx.lineWidth = Math.max(1, r * 0.04);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.13, y + r * 0.95);
+    ctx.lineTo(x + r * 0.13, y + r * 0.95);
+    ctx.lineTo(x, y + r * 1.1);
+    ctx.closePath();
+    ctx.fillStyle = 'hsl(42 85% 52%)';
+    ctx.fill();
+
+    const g = ctx.createRadialGradient(x - r * 0.36, y - r * 0.42, r * 0.06, x, y, r * 1.18);
+    g.addColorStop(0, 'hsl(48 100% 92%)');
+    g.addColorStop(0.4, 'hsl(44 96% 70%)');
+    g.addColorStop(0.75, 'hsl(38 92% 58%)');
+    g.addColorStop(1, 'hsl(28 82% 46%)');
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.86, r, 0, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.86, r, 0, 0, Math.PI * 2);
+    ctx.clip();
+    const iri = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+    for (let i = 0; i <= 6; i++) {
+      iri.addColorStop(i / 6, `hsla(${(shimmer * 0.7 + i * 60) % 360}, 95%, 68%, 0.32)`);
+    }
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.fillStyle = iri;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.globalCompositeOperation = 'source-over';
+    const band = ctx.createLinearGradient(x - r, y - r * 0.8, x + r, y + r * 0.8);
+    band.addColorStop(0.32, 'rgba(255,255,255,0)');
+    band.addColorStop(0.5, 'rgba(255,255,255,0.6)');
+    band.addColorStop(0.68, 'rgba(255,255,255,0)');
+    ctx.fillStyle = band;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.86, r, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = `hsla(${(shimmer + 180) % 360}, 95%, 80%, 0.85)`;
+    ctx.lineWidth = Math.max(1.5, r * 0.06);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(x - r * 0.32, y - r * 0.38, r * 0.16, r * 0.26, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fill();
+
+    const tw = 0.75 + 0.25 * Math.sin(b.t * 4 + b.phase);
+    drawStar(x, y + r * 0.06, r * 0.34 * tw);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fill();
+
+    for (let i = 0; i < 5; i++) {
+      const a = b.t * 1.6 + i * (Math.PI * 2 / 5) + b.phase;
+      const rad = r * (1.25 + 0.12 * Math.sin(b.t * 3 + i));
+      const twinkle = 0.5 + 0.5 * Math.sin(b.t * 6 + i * 2.1);
+      if (twinkle < 0.15) continue;
+      drawStar(x + Math.cos(a) * rad * 0.95, y + Math.sin(a) * rad, r * 0.2 * (0.5 + twinkle));
+      ctx.fillStyle = `hsla(${(shimmer + i * 45) % 360}, 100%, 82%, ${0.5 + 0.5 * twinkle})`;
+      ctx.fill();
+    }
+  }
+
+  function drawBalloon(b) {
+    if (b.special) { drawSpecialBalloon(b); return; }
+    const r = b.r, x = b.x, y = b.y;
+
+    ctx.beginPath();
+    ctx.moveTo(x, y + r * 1.08);
+    const sw = Math.sin(b.t * 2.4 + b.phase) * r * 0.16;
+    ctx.quadraticCurveTo(x + sw, y + r * 1.5, x - sw * 0.5, y + r * 1.95);
+    ctx.strokeStyle = 'rgba(40,60,85,0.32)';
+    ctx.lineWidth = Math.max(1, r * 0.035);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.13, y + r * 0.95);
+    ctx.lineTo(x + r * 0.13, y + r * 0.95);
+    ctx.lineTo(x, y + r * 1.1);
+    ctx.closePath();
+    ctx.fillStyle = `hsl(${b.hue} 70% 45%)`;
+    ctx.fill();
+
+    const g = ctx.createRadialGradient(x - r * 0.36, y - r * 0.42, r * 0.06, x, y, r * 1.18);
+    g.addColorStop(0, `hsl(${b.hue} 95% 82%)`);
+    g.addColorStop(0.45, `hsl(${b.hue} 82% 62%)`);
+    g.addColorStop(1, `hsl(${b.hue} 68% 44%)`);
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.86, r, 0, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = Math.max(1, r * 0.05);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(x - r * 0.32, y - r * 0.38, r * 0.16, r * 0.26, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fill();
+  }
+
+  function draw(dt) {
+    ctx.clearRect(0, 0, W, H);
+    drawClouds(dt);
+
+    for (const rg of rings) {
+      const p = 1 - rg.life / rg.maxLife;
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, rg.r * (1 + p * 0.9), 0, Math.PI * 2);
+      ctx.strokeStyle = `hsla(${rg.hue}, 85%, 65%, ${0.5 * (1 - p)})`;
+      ctx.lineWidth = Math.max(1, 4 * (1 - p));
+      ctx.stroke();
+    }
+
+    for (const b of balloons) drawBalloon(b);
+
+    for (const p of particles) {
+      const a = clamp(p.life / p.maxLife, 0, 1);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (0.4 + a * 0.6), 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${p.hue}, 85%, ${p.light}%, ${a})`;
+      ctx.fill();
+    }
+
+    for (const c of confetti) {
+      const a = clamp((c.life / c.maxLife) * 2, 0, 1);
+      const flip = 0.35 + 0.65 * Math.abs(Math.sin(c.phase + c.life * c.flutter * 4));
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.scale(1, flip);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = `hsl(${c.hue} 92% ${c.light}%)`;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+
+    for (const p of popups) {
+      const a = clamp(p.life / p.maxLife, 0, 1);
+      ctx.font = `800 ${Math.round(22 * scale())}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = `rgba(255,255,255,${a * 0.95})`;
+      ctx.fillText(p.text, p.x + 1, p.y + 1);
+      ctx.fillStyle = `rgba(18,58,90,${a})`;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+  }
+
+  /* ---------- main loop ---------- */
+  let last = performance.now();
+  function frame(ts) {
+    const dt = Math.min((ts - last) / 1000, 0.05);
+    last = ts;
+
+    if (paused) {
+      requestAnimationFrame(frame);
+      return;
+    }
+
+    if (state === 'playing') {
+      elapsed += dt;
+      if (mode === 'timed') {
+        timeLeft = Math.max(0, DURATION - elapsed);
+        updateHud();
+        if (timeLeft <= 0) endGame();
+      }
+
+      spawnTimer -= dt;
+      if (spawnTimer <= 0 && balloons.length < 30) {
+        spawnBalloon();
+        const floor = mode === 'infinite' ? 0.28 : 0.34;
+        const interval = Math.max(floor, 0.78 - elapsed * 0.0065);
+        spawnTimer = interval * rand(0.75, 1.25) / speed;
+      }
+    } else if (state === 'ready') {
+      spawnTimer -= dt;
+      if (spawnTimer <= 0 && balloons.length < 7) {
+        spawnBalloon();
+        spawnTimer = rand(1.0, 1.9);
+      }
+    }
+
+    for (let i = balloons.length - 1; i >= 0; i--) {
+      const b = balloons[i];
+      b.t += dt * speed;
+      b.y -= b.vy * dt * speed;
+      b.x = b.baseX + Math.sin(b.t * b.swayFreq + b.phase) * b.swayAmp;
+      if (b.y + b.r * 2 < -20) balloons.splice(i, 1);
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.vy += 900 * dt;
+      p.vx *= 1 - 1.6 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i];
+      c.vy += 520 * dt;
+      c.vx *= 1 - 1.3 * dt;
+      c.vy *= 1 - 0.4 * dt;
+      c.x += (c.vx + Math.sin(c.phase + c.life * c.flutter * 5) * 46) * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vrot * dt;
+      c.life -= dt;
+      if (c.life <= 0) confetti.splice(i, 1);
+    }
+
+    for (let i = rings.length - 1; i >= 0; i--) {
+      rings[i].life -= dt;
+      if (rings[i].life <= 0) rings.splice(i, 1);
+    }
+
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const p = popups[i];
+      p.y -= 42 * dt;
+      p.life -= dt;
+      if (p.life <= 0) popups.splice(i, 1);
+    }
+
+    draw(dt);
+    requestAnimationFrame(frame);
+  }
+
+  showMenu();
+  updateHud();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
